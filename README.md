@@ -1,16 +1,27 @@
 # msav
 
-missav m3u8 video downloader `dl`
+missav m3u8 video downloader
 
 ## usage
 
-`./dl https://...` or `<url_file ./dl` or `./dl` then type in.
-
-this bash script uses a list of cli app:
-
-- curl
-- grep
-- tee
-- sed
+install external apps:
 - aria2c
 - ffmpeg
+
+write a toml file such as `av.toml` with text:
+
+```toml
+save_path = 'av' # default '.'
+[[av]]
+code = 'LULU-234'
+desc = ''
+m3u8_url = 'https://...'
+# ignore = false
+[[av]]
+code = '...'
+m3u8_url = '...'
+```
+
+run `uv run msav av.toml`
+
+next run will continue not completed task.

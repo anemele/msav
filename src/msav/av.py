@@ -1,0 +1,100 @@
+import argparse
+import subprocess
+import urllib.parse
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import requests
+from mashumaro.mixins.toml import DataClassTOMLMixin
+
+SEG_DIR = "segs"
+FFMPEG_CONCAT_FILE = "concat.txt"
+
+
+@dataclass
+class AV:
+    # code is also save directory
+    code: str
+    # m3u8_url is a media playlist url, not master one
+    m3u8_url: str
+    # description
+    desc: str = ""
+    # ignore=True will skip
+    ignore: bool = False
+
+
+@dataclass
+class Config(DataClassTOMLMixin):
+    savepath: Path = Path(".")
+    av: Sequence[AV] = field(default_factory=list)
+
+
+def cli():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("av_file", type=Path, help="av.toml")
+    args = parser.parse_args()
+
+    config = Config.from_toml(args.av_file.read_text())
+    config.savepath.mkdir(parents=True, exist_ok=True)
+
+    for av in config.av:
+        if av.ignore:
+            continue
+
+        savepath = config.savepath / av.code
+        savepath.mkdir(exist_ok=True)
+        segs_dir = savepath / SEG_DIR
+        concat_file = savepath / FFMPEG_CONCAT_FILE
+
+        segs = [
+            line
+            for line in requests.get(av.m3u8_url).text.strip().splitlines()
+            if not line.startswith("#")
+        ]
+
+        # seg has 3 forms:
+        # 1. seg.ts
+        # 2. /path/to/seg
+        # 3. https://...
+        # use form 1
+        seg_urls = []
+        for seg in segs:
+            cache_file = segs_dir / seg
+            if cache_file.exists() and not segs_dir.joinpath(f"{seg}.aria2").exists():
+                continue
+            # NOTE: urljoin will replace basename if not end with /
+            seg_urls.append(urllib.parse.urljoin(av.m3u8_url, seg))
+
+        # NOTE: relative path to concat file
+        concat_file.write_text("\n".join(f"file '{SEG_DIR}/{seg}'" for seg in segs))
+
+        subprocess.run(
+            [
+                "aria2c",
+                "--max-concurrent-downloads=8",
+                f"--dir={segs_dir}",
+                "--continue=true",
+                "--input-file=-",
+            ],
+            check=True,
+            text=True,
+            input="\n".join(seg_urls),
+        )
+
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-hide_banner",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                concat_file,
+                "-c",
+                "copy",
+                concat_file.with_name(f"{av.code.lower()}.mp4"),
+            ],
+            check=True,
+        )

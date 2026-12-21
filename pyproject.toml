@@ -1,0 +1,20 @@
+[project]
+name = "msav"
+version = "0.1.0"
+description = "missav m3u8 video downloader"
+readme = "README.md"
+authors = [
+    { name = "Jason Swift", email = "anemele@outlook.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "mashumaro[toml]>=3.23",
+    "requests>=2.34.2",
+]
+
+[project.scripts]
+msav = "msav:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
