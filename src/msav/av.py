@@ -8,8 +8,8 @@ from pathlib import Path
 import requests
 from mashumaro.mixins.toml import DataClassTOMLMixin
 
-SEG_DIR = "segs"
-FFMPEG_CONCAT_FILE = "concat.txt"
+CACHE_DIR = ".cache"
+CONCAT_FILE = "concat.txt"
 
 
 @dataclass
@@ -37,15 +37,18 @@ def cli():
 
     config = Config.from_toml(args.av_file.read_text())
     config.savepath.mkdir(parents=True, exist_ok=True)
+    cache_path = config.savepath / CACHE_DIR
+    cache_path.mkdir(exist_ok=True)
 
     for av in config.av:
         if av.ignore:
             continue
 
-        savepath = config.savepath / av.code
-        savepath.mkdir(exist_ok=True)
-        segs_dir = savepath / SEG_DIR
-        concat_file = savepath / FFMPEG_CONCAT_FILE
+        code = av.code.lower()
+        segs_path = cache_path / code
+        segs_path.mkdir(exist_ok=True)
+        concat_file_path = segs_path / CONCAT_FILE
+        output_file_path = config.savepath / f"{code}.mp4"
 
         segs = [
             line
@@ -60,20 +63,20 @@ def cli():
         # use form 1
         seg_urls = []
         for seg in segs:
-            cache_file = segs_dir / seg
-            if cache_file.exists() and not segs_dir.joinpath(f"{seg}.aria2").exists():
+            cache_file = segs_path / seg
+            if cache_file.exists() and not segs_path.joinpath(f"{seg}.aria2").exists():
                 continue
             # NOTE: urljoin will replace basename if not end with /
             seg_urls.append(urllib.parse.urljoin(av.m3u8_url, seg))
 
         # NOTE: relative path to concat file
-        concat_file.write_text("\n".join(f"file '{SEG_DIR}/{seg}'" for seg in segs))
+        concat_file_path.write_text("\n".join(f"file '{seg}'" for seg in segs))
 
         subprocess.run(
             [
                 "aria2c",
                 "--max-concurrent-downloads=8",
-                f"--dir={segs_dir}",
+                f"--dir={segs_path}",
                 "--continue=true",
                 "--input-file=-",
             ],
@@ -91,10 +94,10 @@ def cli():
                 "-safe",
                 "0",
                 "-i",
-                concat_file,
+                concat_file_path,
                 "-c",
                 "copy",
-                concat_file.with_name(f"{av.code.lower()}.mp4"),
+                output_file_path,
             ],
             check=True,
         )
