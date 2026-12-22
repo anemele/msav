@@ -1,15 +1,18 @@
 import argparse
 import subprocess
 import urllib.parse
+import urllib.request
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import requests
 from mashumaro.mixins.toml import DataClassTOMLMixin
 
 CACHE_DIR = ".cache"
 CONCAT_FILE = "concat.txt"
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+}
 
 
 @dataclass
@@ -50,11 +53,13 @@ def cli():
         concat_file_path = segs_path / CONCAT_FILE
         output_file_path = config.savepath / f"{code}.mp4"
 
-        segs = [
-            line
-            for line in requests.get(av.m3u8_url).text.strip().splitlines()
-            if not line.startswith("#")
-        ]
+        req = urllib.request.Request(av.m3u8_url, headers=HEADERS)
+        with urllib.request.urlopen(req) as resp:
+            segs = [
+                line
+                for line in resp.read().decode().strip().splitlines()
+                if not line.startswith("#")
+            ]
 
         # seg has 3 forms:
         # 1. seg.ts
